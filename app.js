@@ -86,6 +86,7 @@
         const r = s.records[m][id], o = {};
         if (r.use) o.use = r.use;
         if (r.pay) o.pay = r.pay;
+        if (r.extraUSD) o.extraUSD = r.extraUSD;
         records[m][id] = o;
       }
     }
@@ -171,8 +172,13 @@
     const pre = mem.prepaid && m >= mem.prepaid.from && m <= mem.prepaid.to;
     const free = (mem.exempt && !(mem.exemptFrom && m < mem.exemptFrom)) || r.pay === 'exempt';
     const pay = use === 'off' ? 'none' : free ? 'exempt' : (r.pay || (pre ? 'paid' : 'unpaid'));
-    return { use, pay, date: r.date || '', last5: r.last5 || '', note: r.note || '', preNote: pre ? '預繳到 ' + shortMonth(mem.prepaid.to) : '' };
+    const extra = pay === 'paid' || pay === 'unpaid' ? Number(r.extraUSD) || 0 : 0;
+    return { use, pay, extra, date: r.date || '', last5: r.last5 || '', note: r.note || '', preNote: pre ? '預繳到 ' + shortMonth(mem.prepaid.to) : '' };
   }
+  // 加購只算當月；美金照每月費用的比例換成台幣
+  const amount = extra => state.feeTWD + (state.feeUSD ? Math.round(extra * state.feeTWD / state.feeUSD) : 0);
+  const hasExtra = () => state.members.some(x => activeIn(x, view.month) && rec(x, view.month).extra);
+  const extraHint = extra => extra ? '這個月共 ' + money(amount(extra)) : '只算這個月';
   function patch(id, p) {
     const all = state.records[view.month] = state.records[view.month] || {};
     all[id] = Object.assign({}, all[id], p);
@@ -211,15 +217,13 @@
     touch();
   }
   function stats(m) {
-    const s = { users: 0, due: 0, paid: 0 };
+    const s = { due: 0, got: 0, left: 0 };
     state.members.filter(x => activeIn(x, m)).forEach(x => {
       const r = rec(x, m);
       if (r.use === 'off') return;
-      s.users++;
       if (r.pay === 'exempt') return;
-      s.due++; if (r.pay === 'paid') s.paid++;
+      s.due++; s[r.pay === 'paid' ? 'got' : 'left'] += amount(r.extra);
     });
-    s.unpaid = s.due - s.paid;
     return s;
   }
 
@@ -229,6 +233,7 @@
   // 一般人只看得到姓名，用精簡的名牌；管理員多看到對帳要用的資料
   function person(mem, r) {
     const tags = [];
+    if (r.extra) tags.push(`${money(amount(r.extra))}，含加購 US$${r.extra}`);
     if (r.preNote) tags.push(r.preNote);
     if (r.use === 'cancel' || r.use === 'pending') tags.push(USE[r.use]);
     const tag = tags.length ? `<small>${esc(tags.join('・'))}</small>` : '';
@@ -251,7 +256,7 @@
     let h = `<div class="card"><div class="card-top"><span class="name">${esc(mem.name)}</span>${seg}</div>`;
     if (r.pay === 'paid') h += `<div class="line"><label for="date-${id}">繳費日</label><input type="date" ${at('date', 'date')} value="${esc(r.date)}"><input type="text" class="num five" ${at('last5', 'last5')} value="${esc(r.last5)}" placeholder="末五碼" aria-label="帳號末五碼" inputmode="numeric" maxlength="5"></div>`;
     h += `<div class="line"><select aria-label="續用狀態" ${at('use', 'use')}>${options(Object.entries(USE), r.use)}</select><input type="text" class="wide" ${at('note', 'note')} value="${esc(r.note)}" placeholder="備註" aria-label="備註"></div>`;
-    h += `<details data-more="${id}"${view.open.has(mem.id) ? ' open' : ''}><summary>姓名、信箱、預繳</summary><div class="fields">`;
+    h += `<details data-more="${id}"${view.open.has(mem.id) ? ' open' : ''}><summary>姓名、信箱、預繳、加購</summary><div class="fields">`;
     h += row('name', '姓名', `<input type="text" class="wide" ${at('name', 'name')} value="${esc(mem.name)}">`);
     h += row('email', '信箱', `<input type="email" class="wide" ${at('email', 'email')} value="${esc(mem.email)}">`);
     if (r.use !== 'off' && r.pay !== 'exempt') {
@@ -260,6 +265,7 @@
       for (let i = 0; i < 25; i++, m = nextMonth(m)) list.push([m, monthLabel(m)]);
       if (to && !list.some(x => x[0] === to)) list.push([to, monthLabel(to)]);
       h += row('prepaid', '預繳到', `<select ${at('prepaid', 'prepaid')}>${options(list, to)}</select>`);
+      h += row('extra', '本月加購', `<div class="line"><span>US$</span><input type="number" class="num five" min="0" step="any" ${at('extra', 'extra')} value="${r.extra || ''}" placeholder="0"><span id="sum-${id}">${extraHint(r.extra)}</span></div>`);
     }
     h += '</div><div class="row-end">' + (view.confirmDel === mem.id
       ? `<span class="help">每個月的紀錄都會一起刪掉</span><button class="btn sm danger" data-act="del" data-id="${id}">確定移除</button>`
@@ -293,7 +299,7 @@
         '<div class="addrow"><button class="btn" data-act="export">下載備份</button><button class="btn" data-act="import">匯入備份</button><button class="btn" data-act="security">更換密碼或金鑰</button></div></section>';
     }
     if (b) return `<section class="panel"><div class="bar"><h2>收款帳戶</h2><button class="btn sm" data-act="copy">複製，傳給成員</button></div><p class="bank" id="bank">${esc(b.name)}<b class="num">${esc(b.account)}</b>${esc(b.holder)}</p><p class="help">只有管理員看得到。成員來問時，複製後直接傳給對方。</p></section>`;
-    return `<section class="panel"><h2>怎麼繳費</h2><ol class="steps"><li>跟${who}要匯款帳號。</li><li>匯 <b class="num">${money(state.feeTWD)}</b>，再把你的<b>帳號末五碼</b>傳給${who}。</li><li>${who}對完帳，你的名字就會移到「已繳」。</li></ol><p class="help">下個月不用了，月底前跟${who}說一聲。用量不夠想升級，費用另計。</p></section>`;
+    return `<section class="panel"><h2>怎麼繳費</h2><ol class="steps"><li>跟${who}要匯款帳號。</li><li>匯 <b class="num">${money(state.feeTWD)}</b>${hasExtra() ? '（有加購的人，照名字旁的金額匯）' : ''}，再把你的<b>帳號末五碼</b>傳給${who}。</li><li>${who}對完帳，你的名字就會移到「已繳」。</li></ol><p class="help">下個月不用了，月底前跟${who}說一聲。用量不夠想升級，費用另計。</p></section>`;
   }
 
   const sameYear = () => state.months.every(x => x.slice(0, 4) === state.months[0].slice(0, 4));
@@ -315,14 +321,14 @@
     const m = view.month, s = stats(m), [y, n] = m.split('-').map(Number);
     const end = new Date(y, n, 0), now = new Date(); now.setHours(0, 0, 0, 0);
     const days = Math.round((end - now) / 86400000);
-    const pct = s.due ? Math.round(s.paid / s.due * 100) : 0;
-    const due = s.unpaid === 0 ? (s.due ? '全部繳清了' : '') : `${n}/${end.getDate()} 截止，${days < 0 ? '已經過期' : days === 0 ? '就是今天' : '還剩 ' + days + ' 天'}`;
+    const pct = s.got + s.left ? Math.round(s.got / (s.got + s.left) * 100) : 0;
+    const due = s.left === 0 ? (s.due ? '全部繳清了' : '') : `${n}/${end.getDate()} 截止，${days < 0 ? '已經過期' : days === 0 ? '就是今天' : '還剩 ' + days + ' 天'}`;
     const focus = document.activeElement && document.activeElement.id;
     $('root').innerHTML = `<div class="wrap">
       <header><h1>Claude 共用費用簿</h1><p class="fee">每人每月 <b class="num">${money(state.feeTWD)}</b>（US$${esc(state.feeUSD)}），月底前繳</p></header>
       <section class="panel"><div class="bar"><h2>${monthLabel(m)}</h2><div class="tabs" role="group" aria-label="選擇月份">
       ${state.months.map(x => `<button class="tab" data-act="month" data-m="${x}" aria-pressed="${x === m}">${tabLabel(x)}</button>`).join('')}</div></div>
-      <div class="summary"><div class="totals"><span class="got">已收 <b class="num">${money(s.paid * state.feeTWD)}</b></span>${s.unpaid ? `<span class="left">還差 <b class="num">${money(s.unpaid * state.feeTWD)}</b></span>` : ''}<span class="due${s.unpaid && days <= 7 ? ' urgent' : ''}">${due}</span></div>
+      <div class="summary"><div class="totals"><span class="got">已收 <b class="num">${money(s.got)}</b></span>${s.left ? `<span class="left">還差 <b class="num">${money(s.left)}</b></span>` : ''}<span class="due${s.left && days <= 7 ? ' urgent' : ''}">${due}</span></div>
       <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="繳費進度"><i style="width:${pct}%"></i></div></div>
       ${ledger(m)}</section>${payPanel()}${history()}
       <p class="foot">${state.updatedAt ? '最後更新 ' + esc(state.updatedAt.replace(/:\d\d$/, '')) : ''}${admin ? '' : ' <button class="link" data-act="login">管理員登入</button>'}</p>
@@ -478,6 +484,10 @@
     else if (act === 'name') { mem.name = t.value.trim(); touch(); }
     else if (act === 'email') { mem.email = t.value.trim(); touch(); }
     else if (act === 'date') patch(mem.id, { date: t.value });
+    else if (act === 'extra') {
+      const v = Math.max(0, Number(t.value) || 0);
+      patch(mem.id, { extraUSD: v }); $('sum-' + mem.id).textContent = extraHint(v);
+    }
     else if (act === 'note') patch(mem.id, { note: t.value });
     else if (act === 'last5') { t.value = t.value.replace(/\D/g, '').slice(0, 5); patch(mem.id, { last5: t.value }); }
   });
