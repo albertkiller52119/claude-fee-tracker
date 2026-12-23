@@ -8,7 +8,7 @@
   const FILE = 'data.json';
   const ITER = 600000;
   const FIRST_MONTH = '2026-11';
-  const USE = { keep: '續用', cancel: '這個月後取消', pending: '還沒回覆', off: '已停用' };
+  const USE = { keep: '續用', cancel: '用到這個月', pending: '還沒確定', off: '已停用' };
   const PAY = { unpaid: '未繳', paid: '已繳', exempt: '免繳' };
   const $ = id => document.getElementById(id);
 
@@ -22,7 +22,7 @@
   let state = null;   // 畫面上的資料
   let saved = null;   // 上次讀到或存好的資料
   let admin = null;   // { key, salt, token, sha, tokenBad }，只放在記憶體，關掉頁面就登出
-  const view = { month: '', edit: false, dirty: false, busy: false, msg: '', confirmDel: null };
+  const view = { month: '', edit: false, dirty: false, busy: false, msg: '', confirmDel: null, open: new Set() };
 
   /* ---------- 小工具 ---------- */
   const clone = o => JSON.parse(JSON.stringify(o));
@@ -33,7 +33,7 @@
   const today = () => { const d = new Date(); return thisMonth() + '-' + pad(d.getDate()); };
   const nextMonth = m => { let [y, n] = m.split('-').map(Number); if (++n > 12) { n = 1; y++; } return y + '-' + pad(n); };
   const monthLabel = m => { const [y, n] = m.split('-'); return y + ' 年 ' + (+n) + ' 月'; };
-  const rocLabel = m => { const [y, n] = m.split('-'); return (y - 1911) + ' 年 ' + (+n) + ' 月'; };
+  const shortMonth = m => m.slice(0, 4) + '/' + +m.slice(5);
   const money = n => 'NT$' + n.toLocaleString();
   const bytesToB64 = b => { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode.apply(null, b.subarray(i, i + 8192)); return btoa(s); };
   const b64ToBytes = s => Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0));
@@ -171,7 +171,7 @@
     const pre = mem.prepaid && m >= mem.prepaid.from && m <= mem.prepaid.to;
     const free = (mem.exempt && !(mem.exemptFrom && m < mem.exemptFrom)) || r.pay === 'exempt';
     const pay = use === 'off' ? 'none' : free ? 'exempt' : (r.pay || (pre ? 'paid' : 'unpaid'));
-    return { use, pay, date: r.date || '', last5: r.last5 || '', note: r.note || '', preNote: pre ? '已預繳至 ' + rocLabel(mem.prepaid.to) : '' };
+    return { use, pay, date: r.date || '', last5: r.last5 || '', note: r.note || '', preNote: pre ? '預繳到 ' + shortMonth(mem.prepaid.to) : '' };
   }
   function patch(id, p) {
     const all = state.records[view.month] = state.records[view.month] || {};
@@ -226,44 +226,44 @@
   /* ---------- 畫面 ---------- */
   const options = (list, cur) => list.map(([v, t]) => `<option value="${esc(v)}"${v === cur ? ' selected' : ''}>${esc(t)}</option>`).join('');
 
-  function cardView(mem, r) {
-    const meta = [];
-    if (r.date) { const p = r.date.split('-'); meta.push(`<span class="num">${esc(+p[1] + '/' + +p[2])} 繳</span>`); }
-    if (r.last5) meta.push(`<span class="num">末五碼 ${esc(r.last5)}</span>`);
-    if (r.preNote) meta.push(`<span>${esc(r.preNote)}</span>`);
-    if (r.use === 'cancel' || r.use === 'pending') meta.push(`<span class="pill p-${r.use}">${r.use === 'cancel' ? '這個月後取消' : '還沒回覆要不要續用'}</span>`);
-    return `<div class="card is-${r.pay}"><div class="card-top"><span class="name">${esc(mem.name)}</span><span class="pill p-${r.pay}">${PAY[r.pay]}</span></div>` +
-      (mem.email ? `<div class="email">${esc(mem.email)}</div>` : '') +
-      (meta.length ? `<div class="meta">${meta.join('')}</div>` : '') +
-      (r.note && !(r.preNote && /^已預繳/.test(r.note)) ? `<div class="note-text">${esc(r.note)}</div>` : '') + '</div>';
+  // 一般人只看得到姓名，用精簡的名牌；管理員多看到對帳要用的資料
+  function person(mem, r) {
+    const tags = [];
+    if (r.preNote) tags.push(r.preNote);
+    if (r.use === 'cancel' || r.use === 'pending') tags.push(USE[r.use]);
+    const tag = tags.length ? `<small>${esc(tags.join('・'))}</small>` : '';
+    if (!admin) return `<li class="chip">${esc(mem.name)}${tag}</li>`;
+    const info = [];
+    if (r.date) { const p = r.date.split('-'); info.push(+p[1] + '/' + +p[2] + ' 繳'); }
+    if (r.last5) info.push('末五碼 ' + r.last5);
+    const note = r.note && !(r.preNote && /^已預繳/.test(r.note)) ? r.note : '';
+    return `<li class="card"><div class="card-top"><span class="name">${esc(mem.name)}</span>${tag}</div>` +
+      (info.length ? `<div class="info">${esc(info.join('・'))}</div>` : '') +
+      (note ? `<div class="info">${esc(note)}</div>` : '') +
+      (mem.email ? `<div class="info email">${esc(mem.email)}</div>` : '') + '</li>';
   }
 
   function cardEdit(mem, r) {
     const id = esc(mem.id), at = (act, key) => `id="${key}-${id}" data-act="${act}" data-id="${id}"`;
     const row = (key, label, html) => `<label for="${key}-${id}">${label}</label><div>${html}</div>`;
-    let h = `<div class="card is-${r.pay}"><div class="fields">`;
+    const seg = r.use === 'off' ? '' : `<div class="seg" role="group" aria-label="${esc(mem.name)}的繳費狀態">` + Object.entries(PAY).map(([v, t]) =>
+      `<button class="s-${v}" id="pay-${v}-${id}" data-act="pay" data-id="${id}" data-v="${v}" aria-pressed="${r.pay === v}">${t}</button>`).join('') + '</div>';
+    let h = `<div class="card"><div class="card-top"><span class="name">${esc(mem.name)}</span>${seg}</div>`;
+    if (r.pay === 'paid') h += `<div class="line"><label for="date-${id}">繳費日</label><input type="date" ${at('date', 'date')} value="${esc(r.date)}"><input type="text" class="num five" ${at('last5', 'last5')} value="${esc(r.last5)}" placeholder="末五碼" aria-label="帳號末五碼" inputmode="numeric" maxlength="5"></div>`;
+    h += `<div class="line"><select aria-label="續用狀態" ${at('use', 'use')}>${options(Object.entries(USE), r.use)}</select><input type="text" class="wide" ${at('note', 'note')} value="${esc(r.note)}" placeholder="備註" aria-label="備註"></div>`;
+    h += `<details data-more="${id}"${view.open.has(mem.id) ? ' open' : ''}><summary>姓名、信箱、預繳</summary><div class="fields">`;
     h += row('name', '姓名', `<input type="text" class="wide" ${at('name', 'name')} value="${esc(mem.name)}">`);
-    h += row('email', '信箱', `<input type="email" class="wide" ${at('email', 'email')} value="${esc(mem.email)}" placeholder="name@example.com">`);
-    h += row('use', '狀態', `<select ${at('use', 'use')}>${options(Object.entries(USE), r.use)}</select>`);
-    if (r.use !== 'off') {
-      h += row('pay', '繳費', `<select ${at('pay', 'pay')}>${options(Object.entries(PAY), r.pay)}</select>`);
-      if (r.pay !== 'exempt') {
-        const list = [['', '沒有預繳']];
-        let m = view.month;
-        for (let i = 0; i < 25; i++, m = nextMonth(m)) list.push([m, rocLabel(m)]);
-        const to = mem.prepaid ? mem.prepaid.to : '';
-        if (to && !list.some(x => x[0] === to)) list.push([to, rocLabel(to)]);
-        h += row('prepaid', '預繳到', `<select ${at('prepaid', 'prepaid')}>${options(list, to)}</select>`);
-      }
-      if (r.pay === 'paid') {
-        h += row('date', '繳費日', `<input type="date" ${at('date', 'date')} value="${esc(r.date)}">`);
-        h += row('last5', '末五碼', `<input type="text" class="num five" ${at('last5', 'last5')} value="${esc(r.last5)}" placeholder="12345" inputmode="numeric" maxlength="5">`);
-      }
+    h += row('email', '信箱', `<input type="email" class="wide" ${at('email', 'email')} value="${esc(mem.email)}">`);
+    if (r.use !== 'off' && r.pay !== 'exempt') {
+      const list = [['', '沒有預繳']], to = mem.prepaid ? mem.prepaid.to : '';
+      let m = view.month;
+      for (let i = 0; i < 25; i++, m = nextMonth(m)) list.push([m, monthLabel(m)]);
+      if (to && !list.some(x => x[0] === to)) list.push([to, monthLabel(to)]);
+      h += row('prepaid', '預繳到', `<select ${at('prepaid', 'prepaid')}>${options(list, to)}</select>`);
     }
-    h += row('note', '備註', `<input type="text" class="wide" ${at('note', 'note')} value="${esc(r.note)}">`);
     h += '</div><div class="row-end">' + (view.confirmDel === mem.id
-      ? `<span class="help">所有月份的紀錄都會刪掉</span><button class="btn sm danger" data-act="del" data-id="${id}">確定移除</button>`
-      : `<button class="btn sm" data-act="askdel" data-id="${id}" aria-label="移除 ${esc(mem.name)}">移除</button>`) + '</div></div>';
+      ? `<span class="help">每個月的紀錄都會一起刪掉</span><button class="btn sm danger" data-act="del" data-id="${id}">確定移除</button>`
+      : `<button class="btn sm" data-act="askdel" data-id="${id}">移除這位成員</button>`) + '</div></details></div>';
     return h;
   }
 
@@ -272,30 +272,32 @@
     if (view.edit) {
       const rank = r => r.use === 'off' ? 2 : r.pay === 'exempt' ? 1 : 0;
       rows.sort((a, b) => rank(a.r) - rank(b.r));
-      return '<div class="cards">' + rows.map(x => cardEdit(x.mem, x.r)).join('') + '</div>' +
-        `<div class="addrow"><input type="text" id="new-name" placeholder="新成員姓名" aria-label="新成員姓名"><button class="btn" data-act="add">加入</button><span class="grow"></span><button class="btn" data-act="addmonth">＋ ${monthLabel(nextMonth(state.months[state.months.length - 1]))}</button></div>`;
+      const next = nextMonth(state.months[state.months.length - 1]);
+      return '<div class="cards editing">' + rows.map(x => cardEdit(x.mem, x.r)).join('') + '</div>' +
+        `<div class="addrow"><input type="text" id="new-name" placeholder="新成員姓名" aria-label="新成員姓名"><button class="btn" data-act="add">加入</button><span class="grow"></span><button class="btn" data-act="addmonth">提前新增 ${monthLabel(next)}</button></div>`;
     }
     if (!rows.length) return '<p class="empty">這個月還沒有成員。</p>';
-    const due = rows.filter(x => x.r.pay === 'unpaid').concat(rows.filter(x => x.r.pay === 'paid'));
-    const line = (label, list) => list.length ? `<span>${label}：<b>${list.map(x => esc(x.mem.name)).join('、')}</b></span>` : '';
+    const group = (key, label, list) => list.length ? `<div class="group g-${key}"><h3>${label}<span>${list.length} 人</span></h3><ul class="${admin ? 'cards' : 'chips'}">${list.map(x => person(x.mem, x.r)).join('')}</ul></div>` : '';
+    const line = (label, list) => list.length ? `<span>${label}：${list.map(x => esc(x.mem.name)).join('、')}</span>` : '';
     const others = line('免繳', rows.filter(x => x.r.pay === 'exempt')) + line('已停用', rows.filter(x => x.r.use === 'off'));
-    return (due.length ? '<div class="cards">' + due.map(x => cardView(x.mem, x.r)).join('') + '</div>' : '') + (others ? `<div class="others">${others}</div>` : '');
+    return group('unpaid', '還沒繳', rows.filter(x => x.r.pay === 'unpaid')) + group('paid', '已繳', rows.filter(x => x.r.pay === 'paid')) +
+      (others ? `<div class="others">${others}</div>` : '');
   }
 
   function payPanel() {
     const b = state.bank, who = esc(state.contact);
-    let body;
     if (view.edit) {
       const f = (key, label, val, type) => `<label class="field">${label}<input type="${type || 'text'}" id="set-${key}" data-set="${key}" value="${esc(val)}"></label>`;
-      body = '<div class="settings">' + f('bank.name', '銀行', b.name) + f('bank.account', '帳號', b.account) + f('bank.holder', '戶名', b.holder) +
-        f('contact', '管理員稱呼（公開顯示）', state.contact) + f('feeTWD', '每月費用（NT$）', state.feeTWD, 'number') + f('feeUSD', '每月費用（US$）', state.feeUSD, 'number') + '</div>' +
-        '<div class="addrow"><button class="btn" data-act="security">更換密碼或金鑰</button><button class="btn" data-act="export">下載備份</button><button class="btn" data-act="import">匯入備份</button></div>';
-      return `<section class="panel"><h2>收款與管理設定</h2>${body}</section>`;
+      return '<section class="panel"><h2>設定</h2><div class="settings">' + f('bank.name', '收款銀行', b.name) + f('bank.account', '帳號', b.account) + f('bank.holder', '戶名', b.holder) +
+        f('feeTWD', '每月費用（台幣）', state.feeTWD, 'number') + f('feeUSD', '每月費用（美金）', state.feeUSD, 'number') + f('contact', '管理員稱呼（大家看得到）', state.contact) + '</div>' +
+        '<div class="addrow"><button class="btn" data-act="export">下載備份</button><button class="btn" data-act="import">匯入備份</button><button class="btn" data-act="security">更換密碼或金鑰</button></div></section>';
     }
-    body = b ? `<dl class="pay"><dt>銀行</dt><dd>${esc(b.name)}</dd><dt>帳號</dt><dd><span class="num" id="acct">${esc(b.account)}</span> <button class="btn sm" data-act="copy">複製</button></dd><dt>戶名</dt><dd>${esc(b.holder)}</dd></dl>`
-      : `<p class="note-text">匯款帳號不公開，請私訊${who}索取。</p>`;
-    return `<section class="panel"><h2>怎麼繳費</h2>${body}<ul class="notes"><li>匯款後把<b>帳號末五碼</b>私訊給${who}，對完帳就會標成「已繳」。</li><li>下個月不用了，月底前跟${who}說，會統一取消。</li><li>用量不夠，可以升級方案，費用另計。</li></ul></section>`;
+    if (b) return `<section class="panel"><div class="bar"><h2>收款帳戶</h2><button class="btn sm" data-act="copy">複製，傳給成員</button></div><p class="bank" id="bank">${esc(b.name)}<b class="num">${esc(b.account)}</b>${esc(b.holder)}</p><p class="help">只有管理員看得到。成員來問時，複製後直接傳給對方。</p></section>`;
+    return `<section class="panel"><h2>怎麼繳費</h2><ol class="steps"><li>跟${who}要匯款帳號。</li><li>匯 <b class="num">${money(state.feeTWD)}</b>，再把你的<b>帳號末五碼</b>傳給${who}。</li><li>${who}對完帳，你的名字就會移到「已繳」。</li></ol><p class="help">下個月不用了，月底前跟${who}說一聲。用量不夠想升級，費用另計。</p></section>`;
   }
+
+  const sameYear = () => state.months.every(x => x.slice(0, 4) === state.months[0].slice(0, 4));
+  const tabLabel = m => sameYear() ? +m.slice(5) + ' 月' : shortMonth(m);
 
   function history() {
     const cell = (mem, m) => {
@@ -304,7 +306,7 @@
       return `<td><span class="cell p-${c}" title="${l}" aria-label="${l}">${t}</span></td>`;
     };
     return '<section class="panel"><h2>每月紀錄</h2><div class="scroll"><table class="matrix"><thead><tr><th>姓名</th>' +
-      state.months.map(m => `<th class="num">${m.replace('-', '/')}</th>`).join('') + '</tr></thead><tbody>' +
+      state.months.map(m => `<th>${tabLabel(m)}</th>`).join('') + '</tr></thead><tbody>' +
       state.members.map(x => `<tr><td class="name">${esc(x.name)}</td>${state.months.map(m => cell(x, m)).join('')}</tr>`).join('') +
       '</tbody></table></div><div class="legend"><span><span class="cell p-paid">✓</span>已繳</span><span><span class="cell p-unpaid">✕</span>未繳</span><span><span class="cell p-exempt">免</span>免繳</span><span><span class="cell p-off">—</span>已停用</span></div></section>';
   }
@@ -314,20 +316,16 @@
     const end = new Date(y, n, 0), now = new Date(); now.setHours(0, 0, 0, 0);
     const days = Math.round((end - now) / 86400000);
     const pct = s.due ? Math.round(s.paid / s.due * 100) : 0;
-    const oneYear = state.months.every(x => x.slice(0, 4) === state.months[0].slice(0, 4));
+    const due = s.unpaid === 0 ? (s.due ? '全部繳清了' : '') : `${n}/${end.getDate()} 截止，${days < 0 ? '已經過期' : days === 0 ? '就是今天' : '還剩 ' + days + ' 天'}`;
     const focus = document.activeElement && document.activeElement.id;
     $('root').innerHTML = `<div class="wrap">
-      <header><div><div class="eyebrow">CLAUDE TEAM</div><h1>Claude 共用費用簿</h1>
-      <div class="fee">每人每月 <b class="num">${money(state.feeTWD)}</b>（US$${esc(state.feeUSD)}），當月月底前繳清</div></div>
-      <div class="deadline${days >= 0 && days <= 7 ? ' urgent' : ''}"><div class="k">${n} 月截止 ${n}/${end.getDate()}</div><div class="d">${days < 0 ? '已截止' : days === 0 ? '今天截止' : '還剩 ' + days + ' 天'}</div></div></header>
-      <section class="panel"><div class="bar"><h2>${monthLabel(m)}<span class="sub">使用中 ${s.users} 人</span></h2><div class="tabs" role="group" aria-label="選擇月份">
-      ${state.months.map(x => `<button class="tab" data-act="month" data-m="${x}" aria-pressed="${x === m}">${oneYear ? +x.slice(5) + ' 月' : x.slice(0, 4) + '/' + +x.slice(5)}</button>`).join('')}</div></div>
-      <div class="summary"><div class="stats"><div class="stat"><div class="k">已繳</div><div class="v num">${s.paid} / ${s.due}<small>人</small></div></div>
-      <div class="stat ok"><div class="k">已收</div><div class="v num">${money(s.paid * state.feeTWD)}</div></div>
-      <div class="stat${s.unpaid ? ' bad' : ''}"><div class="k">待收</div><div class="v num">${money(s.unpaid * state.feeTWD)}</div></div></div>
+      <header><h1>Claude 共用費用簿</h1><p class="fee">每人每月 <b class="num">${money(state.feeTWD)}</b>（US$${esc(state.feeUSD)}），月底前繳</p></header>
+      <section class="panel"><div class="bar"><h2>${monthLabel(m)}</h2><div class="tabs" role="group" aria-label="選擇月份">
+      ${state.months.map(x => `<button class="tab" data-act="month" data-m="${x}" aria-pressed="${x === m}">${tabLabel(x)}</button>`).join('')}</div></div>
+      <div class="summary"><div class="totals"><span class="got">已收 <b class="num">${money(s.paid * state.feeTWD)}</b></span>${s.unpaid ? `<span class="left">還差 <b class="num">${money(s.unpaid * state.feeTWD)}</b></span>` : ''}<span class="due${s.unpaid && days <= 7 ? ' urgent' : ''}">${due}</span></div>
       <div class="progress" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="繳費進度"><i style="width:${pct}%"></i></div></div>
       ${ledger(m)}</section>${payPanel()}${history()}
-      <p class="foot">${state.updatedAt ? '最後更新 ' + esc(state.updatedAt) : ''}${admin ? '' : ' <button class="link" data-act="login">管理員登入</button>'}</p>
+      <p class="foot">${state.updatedAt ? '最後更新 ' + esc(state.updatedAt.replace(/:\d\d$/, '')) : ''}${admin ? '' : ' <button class="link" data-act="login">管理員登入</button>'}</p>
       ${admin ? '<div class="editbar"><span class="msg" role="status"></span><span class="btns"></span></div>' : ''}</div>`;
     paintBar();
     if (focus && $(focus)) $(focus).focus();
@@ -337,7 +335,7 @@
   function paintBar() {
     const bar = document.querySelector('.editbar');
     if (!bar) return;
-    const idle = admin.tokenBad ? 'GitHub 金鑰失效，請到「編輯」更換金鑰後再修改'
+    const idle = admin.tokenBad ? 'GitHub 金鑰失效，請按「編輯」，到「設定」更換'
       : view.edit ? (view.dirty ? '有變更還沒儲存' : '改完記得按儲存') : '管理員模式';
     bar.querySelector('.msg').textContent = view.msg || idle;
     const off = view.busy ? ' disabled' : '';
@@ -440,9 +438,11 @@
       const m = nextMonth(state.months[state.months.length - 1]);
       state.months.push(m); state.records[m] = {}; view.month = m; touch(); render();
     },
+    pay(t) { setPay(member(t.dataset.id), t.dataset.v); render(); },
     copy(t) {
-      navigator.clipboard.writeText(state.bank.account).then(() => { t.textContent = '已複製'; }, () => {
-        const r = document.createRange(); r.selectNodeContents($('acct'));
+      const b = state.bank;
+      navigator.clipboard.writeText(`Claude 費用每月 ${money(state.feeTWD)}\n銀行：${b.name}\n帳號：${b.account}\n戶名：${b.holder}\n匯款後請把帳號末五碼傳給我，謝謝！`).then(() => { t.textContent = '已複製'; }, () => {
+        const r = document.createRange(); r.selectNodeContents($('bank'));
         const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       });
     },
@@ -486,10 +486,14 @@
     const t = e.target, mem = t.tagName === 'SELECT' && member(t.dataset.id);
     if (!mem) return;
     if (t.dataset.act === 'use') patch(mem.id, { use: t.value });
-    else if (t.dataset.act === 'pay') setPay(mem, t.value);
     else if (t.dataset.act === 'prepaid') setPrepaid(mem, t.value);
     render();
   });
+  // 記住哪些人的細項是展開的，重畫後才不會收起來
+  document.addEventListener('toggle', e => {
+    const id = e.target.dataset.more;
+    if (id) view.open[e.target.open ? 'add' : 'delete'](id);
+  }, true);
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'new-name' && !e.isComposing) actions.add(); });
   addEventListener('beforeunload', e => { if (view.dirty) e.preventDefault(); });
 
