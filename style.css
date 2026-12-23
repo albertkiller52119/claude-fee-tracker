@@ -125,6 +125,7 @@ ul.chips,ul.cards{list-style:none;margin:0;padding:0}
 .editing{align-items:start}
 .editing .card{gap:8px}
 .line{display:flex;gap:6px;align-items:center;min-width:0}
+.fields .line{flex-wrap:wrap}
 .line label{font-size:.85rem;color:var(--muted);white-space:nowrap}
 .line select{flex:none}
 .line .wide{flex:1}
