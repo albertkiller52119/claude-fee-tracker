@@ -50,6 +50,12 @@
     return out.join('').replace(/(.{5})(?=.)/g, '$1-');
   }
 
+  const tokenOk = t => /^(github_pat_|ghp_)[A-Za-z0-9_]{30,}$/.test(t);
+  function needToken(t) {
+    if (!tokenOk(t)) throw fail('format', '貼上的不是 GitHub 金鑰。金鑰是 github_pat_ 開頭的一長串英文和數字，請重新複製');
+    return t;
+  }
+
   /* ---------- 加密 ---------- */
   async function deriveKey(pass, salt, iter) {
     const base = await crypto.subtle.importKey('raw', enc(pass), 'PBKDF2', false, ['deriveKey']);
@@ -380,6 +386,7 @@
   }
   async function changeSecurity(pass, token) {
     if (!pass && !token) throw fail('empty', '請填要更換的密碼或金鑰');
+    if (token) needToken(token);
     if (view.dirty) throw fail('dirty', '請先儲存或取消目前的修改，再來更換');
     const next = Object.assign({}, admin, { tokenBad: false });
     if (token) next.token = token;
@@ -451,6 +458,13 @@
     else if (t.dataset.act && !(view.busy && t.dataset.act !== 'month')) actions[t.dataset.act](t);
   });
 
+  // 貼上金鑰時馬上告訴使用者對不對
+  document.querySelectorAll('.token-hint').forEach(p => $(p.dataset.for).addEventListener('input', e => {
+    const t = e.target.value.trim(), ok = tokenOk(t);
+    p.textContent = !t ? '' : ok ? '✓ 金鑰格式正確' : '✕ 這不是金鑰，請重新複製 github_pat_ 開頭的那一串';
+    p.classList.toggle('good', ok); p.classList.toggle('wrong', !!t && !ok);
+  }));
+
   // 文字欄位：邊打邊記，不重畫
   document.addEventListener('input', e => {
     const t = e.target, act = t.dataset.act, mem = act && member(t.dataset.id);
@@ -492,6 +506,7 @@
   onSubmit($('login-form'), '登入中…', async () => { await login($('login-pass').value.trim()); $('login').close(); view.msg = ''; render(); });
   onSubmit($('security-form'), '更換中…', async () => { await changeSecurity($('sec-pass').value.trim(), $('sec-token').value.trim()); $('security').close(); render(); });
   onSubmit($('setup-form'), '設定中…', async () => {
+    needToken($('su-token').value.trim());
     const file = $('su-file').files[0];
     const full = file ? await readBackup(file) : normalize(blank());
     const auth = Object.assign({ token: $('su-token').value.trim(), tokenBad: false }, await newKey($('su-pass').value.trim()));

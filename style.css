@@ -114,3 +114,6 @@ button.link{font:inherit;color:var(--accent);background:none;border:0;padding:4p
 dialog{width:min(420px,calc(100vw - 32px));border:1px solid var(--line);border-radius:12px;background:var(--surface);color:var(--ink);padding:20px}
 dialog::backdrop{background:rgba(10,16,22,.55)}
 dialog form{display:flex;flex-direction:column;gap:14px}
+.token-hint:empty{display:none}
+.token-hint.good{color:var(--ok)}
+.token-hint.wrong{color:var(--bad)}
