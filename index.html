@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self' https://api.github.com; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<!-- 網址是 *.github.io 時會自動判斷專案；用自訂網域時才會看這一行 -->
+<meta name="github-repo" content="albertkiller52119/claude-fee-tracker">
+<title>Claude 共用費用簿</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="root"><p class="empty">載入中…</p></main>
+
+<section id="setup" class="wrap" hidden>
+  <header><div><div class="eyebrow">第一次設定</div><h1>Claude 共用費用簿</h1>
+  <div class="fee">只有這個 GitHub 專案的擁有者需要做，做一次就好。</div></div></header>
+  <form id="setup-form" class="panel">
+    <h2>1. 建立 GitHub 金鑰</h2>
+    <p class="help">到 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 金鑰頁面</a>，Repository access 選「Only select repositories」並選 <b class="repo-name"></b>；Permissions 只加「Contents」，設成「Read and write」。建立後把金鑰貼在這裡。</p>
+    <label class="field">GitHub 金鑰<input type="password" id="su-token" autocomplete="off" required></label>
+    <h2>2. 設定管理員密碼</h2>
+    <p class="help">之後的管理員只要這組密碼就能編輯，不用 GitHub 帳號。至少 16 個字，建議直接用產生的。</p>
+    <label class="field">管理員密碼<input type="text" id="su-pass" autocomplete="off" spellcheck="false" minlength="16" required></label>
+    <div><button type="button" class="btn sm" data-gen="su-pass">產生密碼</button></div>
+    <h2>3. 匯入資料</h2>
+    <label class="field">費用簿備份檔（.json），沒選就從空白名單開始<input type="file" id="su-file" accept=".json,application/json"></label>
+    <p class="help">送出後，姓名和繳費狀態會公開；信箱、末五碼、繳費日、備註、銀行帳號會加密。</p>
+    <p class="form-msg" role="status"></p>
+    <div><button class="btn primary">完成設定</button></div>
+  </form>
+</section>
+
+<dialog id="login" aria-labelledby="login-title">
+  <form id="login-form">
+    <h2 id="login-title">管理員登入</h2>
+    <input type="text" name="username" autocomplete="username" value="費用簿管理員" hidden>
+    <label class="field">管理員密碼<input type="password" id="login-pass" autocomplete="current-password" required></label>
+    <p class="form-msg" role="status"></p>
+    <div class="row-end"><button type="button" class="btn" data-close>取消</button><button class="btn primary">登入</button></div>
+  </form>
+</dialog>
+
+<dialog id="security" aria-labelledby="security-title">
+  <form id="security-form">
+    <h2 id="security-title">密碼與 GitHub 金鑰</h2>
+    <p class="help">只填要換的，另一格留空。交接時兩個都要換，並到 GitHub 刪掉舊金鑰，前任管理員才會真的失去編輯權限。</p>
+    <label class="field">新的管理員密碼（至少 16 個字）<input type="text" id="sec-pass" autocomplete="off" spellcheck="false" minlength="16"></label>
+    <div><button type="button" class="btn sm" data-gen="sec-pass">產生密碼</button></div>
+    <label class="field">新的 GitHub 金鑰<input type="password" id="sec-token" autocomplete="off"></label>
+    <p class="form-msg" role="status"></p>
+    <div class="row-end"><button type="button" class="btn" data-close>取消</button><button class="btn primary">更換</button></div>
+  </form>
+</dialog>
+<input type="file" id="import-file" accept=".json,application/json" hidden>
+<noscript>請開啟瀏覽器的 JavaScript 才能查看費用簿。</noscript>
+<script src="app.js"></script>
+</body>
+</html>
