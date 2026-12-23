@@ -24,8 +24,8 @@
     <p class="help">到 <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">GitHub 金鑰頁面</a>，Repository access 選「Only select repositories」並選 <b class="repo-name"></b>；Permissions 只加「Contents」，設成「Read and write」。建立後把金鑰貼在這裡。</p>
     <label class="field">GitHub 金鑰<input type="password" id="su-token" autocomplete="off" required></label>
     <h2>2. 設定管理員密碼</h2>
-    <p class="help">之後的管理員只要這組密碼就能編輯，不用 GitHub 帳號。至少 16 個字，建議直接用產生的。</p>
-    <label class="field">管理員密碼<input type="text" id="su-pass" autocomplete="off" spellcheck="false" minlength="16" required></label>
+    <p class="help">之後的管理員只要這組密碼就能編輯，不用 GitHub 帳號。至少 8 個字，越長越安全；不要用生日、電話或別處用過的密碼。</p>
+    <label class="field">管理員密碼<input type="text" id="su-pass" autocomplete="off" spellcheck="false" minlength="8" required></label>
     <div><button type="button" class="btn sm" data-gen="su-pass">產生密碼</button></div>
     <h2>3. 匯入資料</h2>
     <label class="field">費用簿備份檔（.json），沒選就從空白名單開始<input type="file" id="su-file" accept=".json,application/json"></label>
@@ -49,7 +49,7 @@
   <form id="security-form">
     <h2 id="security-title">密碼與 GitHub 金鑰</h2>
     <p class="help">只填要換的，另一格留空。交接時兩個都要換，並到 GitHub 刪掉舊金鑰，前任管理員才會真的失去編輯權限。</p>
-    <label class="field">新的管理員密碼（至少 16 個字）<input type="text" id="sec-pass" autocomplete="off" spellcheck="false" minlength="16"></label>
+    <label class="field">新的管理員密碼（至少 8 個字）<input type="text" id="sec-pass" autocomplete="off" spellcheck="false" minlength="8"></label>
     <div><button type="button" class="btn sm" data-gen="sec-pass">產生密碼</button></div>
     <label class="field">新的 GitHub 金鑰<input type="password" id="sec-token" autocomplete="off"></label>
     <p class="form-msg" role="status"></p>
