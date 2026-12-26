@@ -133,4 +133,5 @@ details summary{cursor:pointer;font-size:.85rem;color:var(--muted);padding:4px 0
 details .row-end{margin-top:8px}
 .bank{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
 .bank b{font-size:1.15rem;user-select:all}
-.steps{margin:0;padding-left:1.4em;display:flex;flex-direction:column;gap:4px}
+.pay-how{margin:0}
+.legend .cell{justify-content:center;gap:0}

@@ -11,7 +11,7 @@
 <title>Claude 共用費用簿</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@500;600&display=swap">
-<link rel="stylesheet" href="style.css?v=6">
+<link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
 <main id="root"><p class="empty">載入中…</p></main>
@@ -30,7 +30,7 @@
     <div><button type="button" class="btn sm" data-gen="su-pass">產生密碼</button></div>
     <h2>3. 匯入資料</h2>
     <label class="field">費用簿備份檔（.json），沒選就從空白名單開始<input type="file" id="su-file" accept=".json,application/json"></label>
-    <p class="help">送出後，姓名和繳費狀態會公開；信箱、末五碼、繳費日、備註、銀行帳號會加密。</p>
+    <p class="help">送出後，姓名、繳費狀態和收款帳戶會公開；信箱、末五碼、繳費日、備註會加密。</p>
     <p class="form-msg" role="status"></p>
     <div><button class="btn primary">完成設定</button></div>
   </form>
@@ -60,6 +60,6 @@
 </dialog>
 <input type="file" id="import-file" accept=".json,application/json" hidden>
 <noscript>請開啟瀏覽器的 JavaScript 才能查看費用簿。</noscript>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>

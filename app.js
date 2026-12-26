@@ -77,7 +77,7 @@
     return { salt, key: await deriveKey(pass, salt, ITER) };
   }
 
-  /* ---------- 公開版：只留姓名與繳費狀態 ---------- */
+  /* ---------- 公開版：只留姓名、繳費狀態與收款帳戶 ---------- */
   function toPublic(s) {
     const records = {};
     for (const m of Object.keys(s.records)) {
@@ -91,7 +91,7 @@
       }
     }
     return {
-      feeTWD: s.feeTWD, feeUSD: s.feeUSD, contact: s.contact, months: s.months,
+      feeTWD: s.feeTWD, feeUSD: s.feeUSD, contact: s.contact, bank: s.bank, months: s.months,
       members: s.members.map(x => ({ id: x.id, name: x.name, since: x.since, exempt: x.exempt, exemptFrom: x.exemptFrom, prepaid: x.prepaid })),
       records, updatedAt: s.updatedAt
     };
@@ -298,8 +298,10 @@
         f('feeTWD', '每月費用（台幣）', state.feeTWD, 'number') + f('feeUSD', '每月費用（美金）', state.feeUSD, 'number') + f('contact', '管理員稱呼（大家看得到）', state.contact) + '</div>' +
         '<div class="addrow"><button class="btn" data-act="export">下載備份</button><button class="btn" data-act="import">匯入備份</button><button class="btn" data-act="security">更換密碼或金鑰</button></div></section>';
     }
-    if (b) return `<section class="panel"><div class="bar"><h2>收款帳戶</h2><button class="btn sm" data-act="copy">複製，傳給成員</button></div><p class="bank" id="bank">${esc(b.name)}<b class="num">${esc(b.account)}</b>${esc(b.holder)}</p><p class="help">只有管理員看得到。成員來問時，複製後直接傳給對方。</p></section>`;
-    return `<section class="panel"><h2>怎麼繳費</h2><ol class="steps"><li>跟${who}要匯款帳號。</li><li>匯 <b class="num">${money(state.feeTWD)}</b>${hasExtra() ? '（有加購的人，照名字旁的金額匯）' : ''}，再把你的<b>帳號末五碼</b>傳給${who}。</li><li>${who}對完帳，你的名字就會移到「已繳」。</li></ol><p class="help">下個月不用了，月底前跟${who}說一聲。用量不夠想升級，費用另計。</p></section>`;
+    const has = b && b.account;
+    return `<section class="panel"><div class="bar"><h2>怎麼繳費</h2>${has ? `<button class="btn sm" data-act="copy">${admin ? '複製，傳給成員' : '複製帳號'}</button>` : ''}</div>` +
+      (has ? `<p class="bank" id="bank">${esc(b.name)}<b class="num">${esc(b.account)}</b>${esc(b.holder)}</p>` : `<p class="pay-how">匯款帳號請跟${who}要。</p>`) +
+      `<p class="pay-how">匯 <b class="num">${money(state.feeTWD)}</b>${hasExtra() ? '（有加購的人，照名字旁的金額匯）' : ''}，再把你的<b>帳號末五碼</b>傳給${who}。</p><p class="help">下個月不用了，月底前跟${who}說一聲。用量不夠想升級，費用另計。</p></section>`;
   }
 
   const sameYear = () => state.months.every(x => x.slice(0, 4) === state.months[0].slice(0, 4));
@@ -447,7 +449,7 @@
     pay(t) { setPay(member(t.dataset.id), t.dataset.v); render(); },
     copy(t) {
       const b = state.bank;
-      navigator.clipboard.writeText(`Claude 費用每月 ${money(state.feeTWD)}\n銀行：${b.name}\n帳號：${b.account}\n戶名：${b.holder}\n匯款後請把帳號末五碼傳給我，謝謝！`).then(() => { t.textContent = '已複製'; }, () => {
+      navigator.clipboard.writeText(!admin ? b.account : `Claude 費用每月 ${money(state.feeTWD)}\n銀行：${b.name}\n帳號：${b.account}\n戶名：${b.holder}\n匯款後請把帳號末五碼傳給我，謝謝！`).then(() => { t.textContent = '已複製'; }, () => {
         const r = document.createRange(); r.selectNodeContents($('bank'));
         const s = getSelection(); s.removeAllRanges(); s.addRange(r);
       });
