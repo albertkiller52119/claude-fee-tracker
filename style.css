@@ -59,9 +59,10 @@ td.name{font-weight:700;white-space:nowrap}
 .matrix td,.matrix th{text-align:center;min-width:72px}
 .matrix th:first-child{min-width:120px}
 .matrix td.name,.matrix th:first-child{text-align:left}
-.cell{display:inline-grid;place-items:center;width:30px;height:26px;border-radius:6px;font-size:.85rem;font-weight:700}
-.legend{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:.85rem;color:var(--muted)}
-.legend span{display:inline-flex;gap:6px;align-items:center}
+.cell{display:inline-grid;place-items:center;min-width:48px;height:26px;padding:0 8px;border-radius:6px;font-size:.82rem;font-weight:500}
+.cell.p-off{background:none}
+.matrix th .link{color:inherit;font-size:.82rem;padding:2px 6px}
+.matrix td.name,.matrix th:first-child{position:sticky;left:0;background:var(--surface)}
 button.btn{font:inherit;font-size:.9rem;border-radius:8px;padding:6px 14px;cursor:pointer;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 button.btn.sm{padding:2px 10px;font-size:.8rem}
 button.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--surface);font-weight:700}
@@ -131,7 +132,10 @@ ul.chips,ul.cards{list-style:none;margin:0;padding:0}
 .line .wide{flex:1}
 details summary{cursor:pointer;font-size:.85rem;color:var(--muted);padding:4px 0}
 details .row-end{margin-top:8px}
-.bank{margin:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 14px}
-.bank b{font-size:1.15rem;user-select:all}
 .pay-how{margin:0}
-.legend .cell{justify-content:center;gap:0}
+.bank{display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:10px;padding:12px 14px}
+.acct{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.acct b{font-size:1.35rem;font-weight:600;user-select:all}
+.line input{min-width:0}
+.line input[type=date]{flex:0 1 auto}
+.line .five{flex:0 1 6.5em}
